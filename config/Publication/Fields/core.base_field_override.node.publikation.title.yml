@@ -1,0 +1,20 @@
+langcode: de
+status: true
+dependencies:
+  config:
+    - node.type.publication
+id: node.publication.title
+field_name: title
+entity_type: node
+bundle: publication
+label: 'Publikationstitel'
+description: 'Titel der aus Zotero importierten Publikation.'
+required: true
+translatable: true
+default_value: { }
+default_value_callback: ''
+settings:
+  max_length: 255
+  is_ascii: false
+  case_sensitive: false
+field_type: string

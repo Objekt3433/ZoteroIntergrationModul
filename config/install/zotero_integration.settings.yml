@@ -9,3 +9,4 @@ locale: 'de-DE'
 output_mode: 'block'
 bibtex_directory: 'private://zotero'
 bibtex_filename: 'library.bib'
+sync_enabled: false

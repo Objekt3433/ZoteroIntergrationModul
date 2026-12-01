@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+._*
+.AppleDouble
+__MACOSX/
+
+# IDEs und Editoren
+.idea/
+.vscode/
+*.swp
+
+# Lokale Umgebungsvariablen
+.env
+.env.local

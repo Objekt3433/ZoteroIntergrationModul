@@ -6,3 +6,6 @@ services:
   logger.channel.zotero_integration:
     parent: logger.channel_base
     arguments: ['zotero_integration']
+    
+  zotero_integration.config_installer:
+    class: Drupal\zotero_integration\Service\ZoteroConfigInstaller

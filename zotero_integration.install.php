@@ -5,21 +5,12 @@
  * Installations- und Update-Funktionen für Zotero Integration.
  */
 
-use Drupal\node\Entity\NodeType;
-
 /**
- * Erstellt den Inhaltstyp für importierte Zotero-Publikationen.
+ * Implements hook_install().
  */
-function zotero_integration_update_10001() {
-  if (!NodeType::load('publication')) {
-    NodeType::create([
-      'type' => 'publication',
-      'name' => 'Publikation',
-      'description' => 'Aus Zotero importierte Publikationen.',
-      'langcode' => 'de',
-      'new_revision' => FALSE,
-      'preview_mode' => 1,
-      'display_submitted' => FALSE,
-    ])->save();
-  }
+function zotero_integration_install() {
+
+  \Drupal::service('zotero_integration.config_installer')
+    ->installMissingConfig();
+
 }

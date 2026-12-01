@@ -35,3 +35,6 @@ zotero_integration.settings:
     bibtex_filename:
       type: string
       label: 'Dateiname der BibTeX-Datei'
+    sync_enabled:
+      type: boolean
+      label: 'Automatische Synchronisation aktiviert' 

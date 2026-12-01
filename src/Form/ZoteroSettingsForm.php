@@ -129,15 +129,26 @@ class ZoteroSettingsForm extends ConfigFormBase {
 
 
     //TODO: Importfunktion konfigurieren. 
+    /**Import funktion startet den Import und schreibt die einträge bei Zotero in die Datenbank */
     $form['actions']['import'] = ['#type' => 'submit',
       '#value' => $this->t('Importieren'),
       //'#submit' => ['::submitForm', '::import'],
     ];
-
-    //TODO: Synchronisation aktivieren. 
-    $form['action']['sync'] = [
-      '#value'=> $this-> t('Synchronisation starten'),
-      // '#submit# => ['::submitForm', 'sync_library‚']
+    //TODO: Synchronisationsfunktion konfigurieren.
+    /**
+    * Dem Nutzer die Option geben, die automatische
+    * Synchronisation zu aktivieren bzw. zu deaktivieren.
+    * Bei Aktivierung wird die Synchronisation später
+    * automatisch über einen Cronjob ausgeführt.
+    */
+    $sync_enabled = (bool) $config->get('sync_enabled');
+    $form['actions']['sync'] = [
+      '#type' => 'submit',
+      '#value' => $sync_enabled
+        ? $this->t('Synchronisation stoppen')
+        : $this->t('Synchronisation starten'),
+      '#submit' => ['::toggleSyncSubmit'],
+      '#limit_validation_errors' => [],
     ];
 
     //** Zusätzlicher Button: speichert die Einstellungen wie gewohnt und führt 
@@ -289,6 +300,25 @@ if ($test_result) {
     \Drupal::service('cache_tags.invalidator')->invalidateTags(['zotero_integration']);
 
     parent::submitForm($form, $form_state);
+  }
+
+  public function toggleSyncSubmit(array &$form, FormStateInterface $form_state) {
+    $config = $this->config('zotero_integration.settings');
+    $sync_enabled = (bool) $config->get('sync_enabled');
+
+    // Toggle the sync_enabled setting
+    $config->set('sync_enabled', !$sync_enabled)->save();
+
+    // Provide feedback to the user
+    if (!$sync_enabled) {
+      $this->messenger()->addStatus($this->t('Automatische Synchronisation aktiviert.'));
+    }
+    else {
+      $this->messenger()->addStatus($this->t('Automatische Synchronisation deaktiviert.'));
+    }
+
+    // Rebuild the form to update the button label
+    $form_state->setRebuild(TRUE);
   }
 
 }
