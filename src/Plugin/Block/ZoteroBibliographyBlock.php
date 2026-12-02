@@ -61,8 +61,7 @@ class ZoteroBibliographyBlock extends BlockBase implements ContainerFactoryPlugi
       '#title' => $this->t('Überschrift (optional)'),
       '#default_value' => $this->configuration['title_override'],
     ];
-    // Collections für das Dropdown laden. Schlägt die API-Abfrage fehl
-    // (z. B. keine Library ID konfiguriert), bleibt nur "Alle Einträge".
+    // Collections für das Dropdown laden. Schlägt die API-Abfrage fehl (z. B. keine Library ID konfiguriert), bleibt nur "Alle Einträge".
     $options = ['' => $this->t('- Alle Einträge (keine Collection) -')];
     foreach ($this->zoteroClient->getCollections() as $key => $collection) {
       $prefix = str_repeat('— ', $collection['depth']);

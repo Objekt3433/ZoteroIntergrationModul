@@ -48,11 +48,21 @@ class ZoteroBibliographyBlockTest extends UnitTestCase {
   public function testBlockIsHiddenInBibtexMode(): void {
     $this->assertFalse($this->accessFor(['output_mode' => 'bibtex'])->isAllowed());
   }
+  public function testBlockIsHiddenInEntityMode(): void {
+    $this->assertFalse($this->accessFor(['output_mode' => 'entity'])->isAllowed());
+  }
 
   public function testAccessResultCarriesConfigCacheTag(): void {
-    foreach (['block', 'bibtex'] as $mode) {
-      $result = $this->accessFor(['output_mode' => $mode]);
-      $this->assertContains('config:zotero_integration.settings', $result->getCacheTags(), "Cache-Tag fehlt im Modus $mode.");
+    foreach (['block', 'bibtex', 'entity'] as $mode) {
+      $result = $this->accessFor([
+        'output_mode' => $mode,
+      ]);
+
+      $this->assertContains(
+        'config:zotero_integration.settings',
+        $result->getCacheTags(),
+        "Cache-Tag fehlt im Modus $mode."
+      );
     }
   }
 

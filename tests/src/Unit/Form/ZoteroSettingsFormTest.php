@@ -28,8 +28,10 @@ class ZoteroSettingsFormTest extends UnitTestCase {
     parent::setUp();
     $this->container = new ContainerBuilder();
     \Drupal::setContainer($this->container);
-    // Standard: kein privater Dateipfad eingerichtet.
     new Settings([]);
+    $client = $this->createMock(ZoteroApiClient::class);
+    $client->method('getCollections')->willReturn([]);
+    $this->container->set('zotero_integration.api_client',$client);
   }
 
   protected function tearDown(): void {
@@ -59,7 +61,59 @@ class ZoteroSettingsFormTest extends UnitTestCase {
     $file_system->expects($this->never())->method('prepareDirectory');
     return $file_system;
   }
+  protected function toggleSync(
+    bool $current,
+    bool $expected,
+    string $message,
+  ): void {
+    $config = $this->createMock(Config::class);
 
+    $config->expects($this->once())
+      ->method('get')
+      ->with('sync_enabled')
+      ->willReturn($current);
+
+    $config->expects($this->once())
+      ->method('set')
+      ->with('sync_enabled', $expected)
+      ->willReturnSelf();
+
+    $config->expects($this->once())
+      ->method('save')
+      ->willReturnSelf();
+
+    $factory = $this->createMock(
+      ConfigFactoryInterface::class
+    );
+
+    $factory->method('getEditable')
+      ->willReturn($config);
+
+    $factory->method('get')
+      ->willReturn($config);
+
+    $messenger = $this->createMock(
+      MessengerInterface::class
+    );
+
+    $messenger->expects($this->once())
+      ->method('addStatus')
+      ->with($this->callback(
+        static fn ($value) => (string) $value === $message
+      ))
+      ->willReturnSelf();
+
+    $this->container->set('messenger', $messenger);
+
+    $form_object = $this->buildFormObject([], $factory);
+
+    $form = [];
+    $form_state = new FormState();
+
+    $form_object->toggleSyncSubmit($form, $form_state);
+
+    $this->assertTrue($form_state->isRebuilding());
+  }
   /**
    * Führt validateForm() aus und liefert die Fehler (Feldname => Meldung).
    */
@@ -91,7 +145,7 @@ class ZoteroSettingsFormTest extends UnitTestCase {
       'locale' => 'de-DE',
       'item_limit' => '25',
       'cache_max_age' => '3600',
-      'output_mode' => 'bibtex',
+      'output_mode' => 'block',
       'bibtex_directory' => 'public://zotero',
       'bibtex_filename' => 'library.bib',
     ];
@@ -236,33 +290,31 @@ class ZoteroSettingsFormTest extends UnitTestCase {
 
     $this->assertSame('radios', $form['output_mode']['#type']);
     $this->assertSame('block', $form['output_mode']['#default_value']);
-    $this->assertSame(['block', 'bibtex'], array_keys($form['output_mode']['#options']));
-    $this->assertSame('private://zotero', $form['bibtex']['bibtex_directory']['#default_value']);
-    $this->assertSame('library.bib', $form['bibtex']['bibtex_filename']['#default_value']);
+    $this->assertSame(['block', 'entity'], array_keys($form['output_mode']['#options']));
+    //$this->assertSame('private://zotero', $form['bibtex']['bibtex_directory']['#default_value']);
+    //$this->assertSame('library.bib', $form['bibtex']['bibtex_filename']['#default_value']);
   }
 
-  public function testBuildFormReadsStoredBibtexSettings(): void {
-    $form = $this->buildFormArray([
-      'output_mode' => 'bibtex',
-      'bibtex_directory' => 'public://export',
-      'bibtex_filename' => 'zotero.bib',
-    ]);
-
-    $this->assertSame('bibtex', $form['output_mode']['#default_value']);
-    $this->assertSame('public://export', $form['bibtex']['bibtex_directory']['#default_value']);
-    $this->assertSame('zotero.bib', $form['bibtex']['bibtex_filename']['#default_value']);
+  public function testBuildFormReadsStoredEntityMode(): void {
+    $form = $this->buildFormArray(['output_mode' => 'entity',]);
+    $this->assertSame('entity',$form['output_mode']['#default_value']);
   }
 
-  public function testBibtexFieldsAreOnlyVisibleInBibtexMode(): void {
+  // public function testBibtexFieldsAreOnlyVisibleInBibtexMode(): void {
+  //   $form = $this->buildFormArray([]);
+
+  //   $this->assertSame('details', $form['bibtex']['#type']);
+  //   $this->assertSame(
+  //     ['value' => 'bibtex'],
+  //     $form['bibtex']['#states']['visible'][':input[name="output_mode"]']
+  //   );
+  // }
+
+  public function testBibtexModeIsNotSelectable(): void {
     $form = $this->buildFormArray([]);
-
-    $this->assertSame('details', $form['bibtex']['#type']);
-    $this->assertSame(
-      ['value' => 'bibtex'],
-      $form['bibtex']['#states']['visible'][':input[name="output_mode"]']
-    );
+    $this->assertArrayNotHasKey('bibtex',$form['output_mode']['#options']);
+    $this->assertArrayNotHasKey('bibtex', $form);
   }
-
   public function testTestButtonKeepsItsSubmitHandlers(): void {
     $form = $this->buildFormArray([]);
 
@@ -276,6 +328,7 @@ class ZoteroSettingsFormTest extends UnitTestCase {
   public function testSubmitSavesBibtexSettings(): void {
     $saved = [];
     $this->submit($this->allValues([
+      'output_mode' => 'bibtex',
       'bibtex_directory' => '  public://export  ',
       'bibtex_filename' => ' zotero.bib ',
     ]), $saved);
@@ -362,5 +415,139 @@ class ZoteroSettingsFormTest extends UnitTestCase {
 
     $this->assertNull($form_state->getResponse());
   }
+  public function testSubmitSavesEntityMode(): void {
+    $saved = [];
+    $this->submit($this->allValues(['output_mode' => 'entity',]),$saved);
+    $this->assertSame('entity',$saved['output_mode']);
+  }
+  public function testEntityModeSkipsAllFileChecks(): void {
+    $this->container->set('file_system',$this->fileSystemThatMustNotBeUsed());
+    $errors = $this->validate([
+      'output_mode' => 'entity',
+      'bibtex_directory' => 'kaputt',
+      'bibtex_filename' => 'x',
+    ]);
+    $this->assertSame([], $errors);
+  }
+  // ---------------------------------------------------------------------
+  // toggleSyncSubmit()
+  // ---------------------------------------------------------------------
+  public function testSyncButtonStartsSynchronization(): void {
+    $form = $this->buildFormArray(['sync_enabled' => FALSE,]);
+    $this->assertSame(
+      'Synchronisation starten',
+      (string) $form['actions']['sync']['#value']
+    );
+  }
+  public function testSyncButtonStopsSynchronization(): void {
+      $form = $this->buildFormArray(['sync_enabled' => TRUE,]);
+      $this->assertSame(
+        'Synchronisation stoppen',
+        (string) $form['actions']['sync']['#value']
+      );
+    }
+  public function testSyncButtonHasCorrectSubmitHandler(): void {
+    $form = $this->buildFormArray([]);
+    $this->assertSame(['::toggleSyncSubmit'],$form['actions']['sync']['#submit']);
+    $this->assertSame([],$form['actions']['sync']['#limit_validation_errors']);
+  }
+  public function testToggleSyncEnablesSynchronization(): void {
+    $this->toggleSync(FALSE,TRUE,'Automatische Synchronisation aktiviert.');
+  }
+  public function testToggleSyncDisablesSynchronization(): void {
+    $this->toggleSync(TRUE,FALSE,'Automatische Synchronisation deaktiviert.');
+  }
+  // ---------------------------------------------------------------------
+  // Collection Dropdown
+  // ---------------------------------------------------------------------
+  public function testCollectionFieldIsSelect(): void {
+    $form = $this->buildFormArray([]);
+    $this->assertSame('select',$form['collection_key']['#type']);
+    $this->assertArrayHasKey('',$form['collection_key']['#options']);
+    $this->assertCount(1,$form['collection_key']['#options']);
+    $this->assertSame('',$form['collection_key']['#default_value']);
+  }
+  public function testCollectionOptionsContainZoteroCollections(): void {
+    $client = $this->createMock(ZoteroApiClient::class);
 
+    $client->expects($this->once())
+      ->method('getCollections')
+      ->willReturn([
+        'ABCD1234' => [
+          'name' => 'Publikationen',
+          'depth' => 0,
+        ],
+        'EFGH5678' => [
+          'name' => '2026',
+          'depth' => 1,
+        ],
+        'IJKL9012' => [
+          'name' => 'Artikel',
+          'depth' => 2,
+        ],
+      ]);
+
+    $this->container->set(
+      'zotero_integration.api_client',
+      $client
+    );
+
+    $form = $this->buildFormArray([
+      'library_id' => '123',
+      'collection_key' => 'EFGH5678',
+    ]);
+
+    $options = $form['collection_key']['#options'];
+
+    $this->assertSame(
+      'Publikationen',
+      $options['ABCD1234']
+    );
+
+    $this->assertSame(
+      '— 2026',
+      $options['EFGH5678']
+    );
+
+    $this->assertSame(
+      '— — Artikel',
+      $options['IJKL9012']
+    );
+
+    $this->assertSame(
+      'EFGH5678',
+      $form['collection_key']['#default_value']
+    );
+  }
+  public function testCollectionSelectionIsPreserved(): void {
+  $form = $this->buildFormArray([
+    'library_id' => '123',
+    'collection_key' => 'ABCD1234',
+  ]);
+
+  $this->assertArrayHasKey(
+    'ABCD1234',
+    $form['collection_key']['#options']
+  );
+
+  $this->assertSame(
+    'ABCD1234',
+    $form['collection_key']['#default_value']
+  );
+}
+  public function testSubmitSavesSelectedCollection(): void {
+    $saved = [];
+
+    $this->submit(
+      $this->allValues([
+        'collection_key' => 'ABCD1234',
+      ]),
+      $saved
+    );
+
+    $this->assertSame(
+      'ABCD1234',
+      $saved['collection_key']
+    );
+  }
 }

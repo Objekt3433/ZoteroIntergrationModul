@@ -12,3 +12,4 @@ dependencies:
   - drupal:link
   - drupal:datetime
   - drupal:text
+  - drupal:taxonomy

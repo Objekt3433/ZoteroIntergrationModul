@@ -37,30 +37,30 @@ class ZoteroSettingsForm extends ConfigFormBase {
       '#required' => TRUE,
     ];
     /** Aktuell ist der BibTeX-Modus deaktiviert, da er nicht mehr benötigt wird. 
-    $form['bibtex'] = [
-      '#type' => 'details',
-      '#title' => $this->t('BibTeX-Datei'),
-      '#open' => TRUE,
-      '#states' => [
-        'visible' => [
-          ':input[name="output_mode"]' => ['value' => 'bibtex'],
-        ],
-      ],
-    ];
+    *$form['bibtex'] = [ 
+    *  '#type' => 'details',
+    *  '#title' => $this->t('BibTeX-Datei'),
+    *  '#open' => TRUE,
+    *  '#states' => [
+    *    'visible' => [
+    *      ':input[name="output_mode"]' => ['value' => 'bibtex'],
+    *    ],
+    *  ],
+    *];
+    *
+    *$form['bibtex']['bibtex_directory'] = [
+    *  '#type' => 'textfield',
+    *  '#title' => $this->t('Zielverzeichnis'),
+    *  '#description' => $this->t('Zum Beispiel private://zotero. Das Verzeichnis wird bei Bedarf angelegt. Für private:// muss in der settings.php ein privater Dateipfad eingerichtet sein.'),
+    *  '#default_value' => $config->get('bibtex_directory') ?: 'private://zotero',
+    *];
 
-    $form['bibtex']['bibtex_directory'] = [
-      '#type' => 'textfield',
-      '#title' => $this->t('Zielverzeichnis'),
-      '#description' => $this->t('Zum Beispiel private://zotero. Das Verzeichnis wird bei Bedarf angelegt. Für private:// muss in der settings.php ein privater Dateipfad eingerichtet sein.'),
-      '#default_value' => $config->get('bibtex_directory') ?: 'private://zotero',
-    ];
-
-    $form['bibtex']['bibtex_filename'] = [
-      '#type' => 'textfield',
-      '#title' => $this->t('Dateiname'),
-      '#description' => $this->t('Muss auf .bib enden, zum Beispiel library.bib.'),
-      '#default_value' => $config->get('bibtex_filename') ?: 'library.bib',
-    ];
+    *$form['bibtex']['bibtex_filename'] = [
+    *  '#type' => 'textfield',
+    *  '#title' => $this->t('Dateiname'),
+    *  '#description' => $this->t('Muss auf .bib enden, zum Beispiel library.bib.'),
+    *  '#default_value' => $config->get('bibtex_filename') ?: 'library.bib',
+    *];
     */
     $form['library_type'] = [
       '#type' => 'select',
@@ -80,12 +80,31 @@ class ZoteroSettingsForm extends ConfigFormBase {
       '#default_value' => $config->get('library_id'),
       '#required' => TRUE,
     ];
-    //**TODO: Collections der Bibliothek als Dropdown auswählen.  */
+
+    $zoteroClient = \Drupal::service('zotero_integration.api_client');
+
+    $options = ['' => $this->t('- Alle Einträge (keine Collection) -')];
+    foreach ($zoteroClient->getCollections() as $key => $collection) {
+      $prefix = str_repeat('— ', $collection['depth']);
+      $options[$key] = $prefix . $collection['name'];
+    }
+
+    // Bereits gespeicherte Collection bei API-Fehlern erhalten.
+    $selected_key = $config->get('collection_key') ?? '';
+    if (!empty($selected_key) && !isset($options[$selected_key])) {
+      $options[$selected_key] = $this->t(
+        'Gespeicherte Collection (@key)',
+        ['@key' => $selected_key]
+      );
+    }
+
     $form['collection_key'] = [
-      '#type' => 'textfield',
-      '#title' => $this->t('Collection Key (optional)'),
-      '#description' => $this->t('Wenn nur eine bestimmte Collection angezeigt werden soll, hier den Key eintragen (z. B. aus der Zotero-URL ersichtlich).'),
-      '#default_value' => $config->get('collection_key'),
+      '#type' => 'select',
+      '#title' => $this->t('Collection'),
+      '#description' => $this->t('Wähle die Zotero-Collection aus, die importiert werden soll. Speichere zuerst die Zugangsdaten.'),
+      '#options' => $options,
+      '#default_value' => $selected_key,
+      '#required' => FALSE,
     ];
 
     $form['api_key'] = [
@@ -130,7 +149,8 @@ class ZoteroSettingsForm extends ConfigFormBase {
 
     //TODO: Importfunktion konfigurieren. 
     /**Import funktion startet den Import und schreibt die einträge bei Zotero in die Datenbank */
-    $form['actions']['import'] = ['#type' => 'submit',
+    $form['actions']['import'] = [
+      '#type' => 'submit',
       '#value' => $this->t('Importieren'),
       //'#submit' => ['::submitForm', '::import'],
     ];
@@ -154,43 +174,48 @@ class ZoteroSettingsForm extends ConfigFormBase {
     //** Zusätzlicher Button: speichert die Einstellungen wie gewohnt und führt 
     // danach direkt eine Testabfrage gegen die Zotero API aus, damit man
     //ohne Umweg über die Logs sieht, ob/warum es nicht funktioniert. */
+
     $form['actions']['test'] = [
       '#type' => 'submit',
       '#value' => $this->t('Speichern und Verbindung testen'),
       '#submit' => ['::submitForm', '::testConnectionSubmit'],
     ];
     // Testweiser Download der BibTeX-Datei, ohne etwas auf dem Server zu speichern.
+    // aktuelle nicht funktional, Fehler beim Aufbau der Bibtex datie, deswegen deaktiviert.
+    /*
     $form['actions']['download'] = [
       '#type' => 'submit',
       '#value' => $this->t('BibTeX testweise herunterladen'),
       '#submit' => ['::downloadBibtexSubmit'],
       '#limit_validation_errors' => [],
     ];
+    */
     $test_result = $form_state->get('test_result');
-if ($test_result) {
-  $form['test_result'] = [
-    '#type' => 'details',
-    '#title' => $this->t('Ergebnis des Verbindungstests'),
-    '#open' => TRUE,
-    '#weight' => 100,
-  ];
 
-  $form['test_result']['message'] = [
-    '#markup' => '<p><strong>' . ($test_result['success'] ? '✔ ' : '✘ ') . '</strong>'
-      . htmlspecialchars($test_result['message']) . '</p>',
-  ];
+    if ($test_result) {
+      $form['test_result'] = [
+        '#type' => 'details',
+        '#title' => $this->t('Ergebnis des Verbindungstests'),
+        '#open' => TRUE,
+        '#weight' => 100,
+      ];
 
-  $json = json_encode(
-    $test_result['items'] ?? [],
-    JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-  );
+      $form['test_result']['message'] = [
+        '#markup' => '<p><strong>' . ($test_result['success'] ? '✔ ' : '✘ ') . '</strong>'
+          . htmlspecialchars($test_result['message']) . '</p>',
+      ];
 
-  $form['test_result']['items'] = [
-    '#prefix' => '<pre style="max-height:600px; overflow:auto;">',
-    '#plain_text' => $json,
-    '#suffix' => '</pre>',
-  ];
-}
+      $json = json_encode(
+        $test_result['items'] ?? [],
+        JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+      );
+
+      $form['test_result']['items'] = [
+        '#prefix' => '<pre style="max-height:600px; overflow:auto;">',
+        '#plain_text' => $json,
+        '#suffix' => '</pre>',
+      ];
+    }
     
 
     return $form;
@@ -292,8 +317,8 @@ if ($test_result) {
       ->set('item_limit', (int) $form_state->getValue('item_limit'))
       ->set('cache_max_age', (int) $form_state->getValue('cache_max_age'))
       ->set('output_mode', $form_state->getValue('output_mode'))
-      ->set('bibtex_directory', trim($form_state->getValue('bibtex_directory')) ?: 'private://zotero')
-      ->set('bibtex_filename', trim($form_state->getValue('bibtex_filename')) ?: 'library.bib')
+     // ->set('bibtex_directory', trim($form_state->getValue('bibtex_directory')) ?: 'private://zotero')
+     // ->set('bibtex_filename', trim($form_state->getValue('bibtex_filename')) ?: 'library.bib')
       ->save();
 
     // Gecachte Zotero-Antworten invalidieren, damit neue Einstellungen sofort greifen.
@@ -306,18 +331,14 @@ if ($test_result) {
     $config = $this->config('zotero_integration.settings');
     $sync_enabled = (bool) $config->get('sync_enabled');
 
-    // Toggle the sync_enabled setting
     $config->set('sync_enabled', !$sync_enabled)->save();
 
-    // Provide feedback to the user
-    if (!$sync_enabled) {
+    if ($sync_enabled) {
       $this->messenger()->addStatus($this->t('Automatische Synchronisation aktiviert.'));
     }
     else {
       $this->messenger()->addStatus($this->t('Automatische Synchronisation deaktiviert.'));
     }
-
-    // Rebuild the form to update the button label
     $form_state->setRebuild(TRUE);
   }
 

@@ -41,12 +41,12 @@ class ConfigFilesTest extends UnitTestCase {
   }
 
   public function testDefaultBibtexFilenameIsValid(): void {
-    $this->assertMatchesRegularExpression('/^[A-Za-z0-9._-]+\.bib$/', $this->defaults()['bibtex_filename']);
-  }
+     $this->assertMatchesRegularExpression('/^[A-Za-z0-9._-]+\.bib$/', $this->defaults()['bibtex_filename']);
+   }
 
   public function testDefaultBibtexDirectoryUsesAllowedScheme(): void {
-    $this->assertMatchesRegularExpression('#^(private|public)://#', $this->defaults()['bibtex_directory']);
-  }
+     $this->assertMatchesRegularExpression('#^(private|public)://#', $this->defaults()['bibtex_directory']);
+   }
 
   public function testDefaultValueTypesMatchSchema(): void {
     $defaults = $this->defaults();
@@ -56,9 +56,62 @@ class ConfigFilesTest extends UnitTestCase {
       match ($definition['type']) {
         'integer' => $this->assertIsInt($defaults[$key], "$key muss laut Schema eine Zahl sein."),
         'string' => $this->assertIsString($defaults[$key], "$key muss laut Schema ein Text sein."),
+        'boolean' => $this->assertIsBool($defaults[$key], "$key muss laut Schema ein Boolean sein."),
         default => $this->fail("Unbekannter Schema-Typ {$definition['type']} bei $key."),
       };
     }
   }
+  /**
+   * Prüft, dass die automatische Synchronisation
+   * standardmäßig deaktiviert ist.
+   */
+  public function testDefaultSyncIsDisabled(): void {
+    $this->assertFalse(
+      $this->defaults()['sync_enabled']
+    );
+  }
+  public function testPublicationContentTypeExists(): void {
+    $config = $this->load('config/install/node.type.publication.yml');
+    $this->assertSame('publication', $config['type']);
+  }
+  public function testZoteroTagsVocabularyExists(): void {
+    $config = $this->load('config/install/taxonomy.vocabulary.zotero_tags.yml');
+    $this->assertSame('zotero_tags', $config['vid']);
+  }
+  public function testZoteroTagsAllowUnlimitedValues(): void {
+    $config = $this->load(
+      'config/Publication/Fields/field.storage.node.field_zotero_tags.yml'
+    );
 
+    $this->assertSame('entity_reference', $config['type']);
+
+    $this->assertSame(
+      'taxonomy_term',
+      $config['settings']['target_type']
+    );
+
+    $this->assertSame(-1, $config['cardinality']);
+  }
+  public function testZoteroTagsReferenceCorrectVocabulary(): void {
+  $config = $this->load(
+    'config/Publication/Fields/field.field.node.publication.field_zotero_tags.yml'
+  );
+
+  $this->assertSame('publication', $config['bundle']);
+
+  $this->assertSame(
+    'entity_reference',
+    $config['field_type']
+  );
+
+  $this->assertSame(
+    'default:taxonomy_term',
+    $config['settings']['handler']
+  );
+
+  $this->assertSame(
+    ['zotero_tags' => 'zotero_tags'],
+    $config['settings']['handler_settings']['target_bundles']
+  );
+}
 }

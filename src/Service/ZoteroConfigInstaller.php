@@ -17,7 +17,6 @@ class ZoteroConfigInstaller {
     $module_path = \Drupal::service('extension.list.module')
       ->getPath('zotero_integration');
 
-    // Verzeichnisse mit Konfigurationsdateien.
     $directories = [
       'config/install',
       'config/publication/fields',
@@ -30,7 +29,6 @@ class ZoteroConfigInstaller {
 
     $installed = [];
 
-    // Reihenfolge der Konfigurationsentitäten.
     $types = [
       'node.type.' => 'node_type',
       'taxonomy.vocabulary.' => 'taxonomy_vocabulary',
@@ -47,7 +45,6 @@ class ZoteroConfigInstaller {
 
         $path = $module_path . '/' . $directory;
 
-        // Noch nicht vorhandene Ordner überspringen.
         if (!is_dir($path)) {
           continue;
         }
@@ -56,7 +53,7 @@ class ZoteroConfigInstaller {
 
         foreach ($source->listAll($prefix) as $name) {
 
-          // Bestehende Konfiguration nicht überschreiben.
+        
           if ($active->exists($name)) {
             continue;
           }

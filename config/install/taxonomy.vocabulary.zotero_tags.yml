@@ -1,0 +1,8 @@
+langcode: de
+status: true
+dependencies: { }
+name: 'Zotero Tags'
+vid: zotero_tags
+description: 'Enthält alle aus Zotero importierten Tags.'
+weight: 0
+new_revision: false
