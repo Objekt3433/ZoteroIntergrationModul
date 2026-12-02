@@ -1,0 +1,28 @@
+langcode: de
+status: true
+dependencies:
+  config:
+    - field.storage.node.field_zotero_tags
+    - node.type.publication
+    - taxonomy.vocabulary.zotero_tags
+id: node.publication.field_zotero_tags
+field_name: field_zotero_tags
+entity_type: node
+bundle: publication
+label: 'Tags'
+description: 'Aus Zotero importierte Tags der Publikation.'
+required: false
+translatable: false
+default_value: { }
+default_value_callback: ''
+settings:
+  handler: 'default:taxonomy_term'
+  handler_settings:
+    target_bundles:
+      zotero_tags: zotero_tags
+    sort:
+      field: name
+      direction: ASC
+    auto_create: false
+    auto_create_bundle: ''
+field_type: entity_reference

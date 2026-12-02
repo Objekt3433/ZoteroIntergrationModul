@@ -20,3 +20,17 @@ function zotero_integration_theme($existing, $type, $theme, $path) {
     ],
   ];
 }
+/**
+ * Implements hook_cron().
+ */
+function zotero_integration_cron() {
+
+  $config = \Drupal::config('zotero_integration.settings');
+
+  if (!$config->get('sync_enabled')) {
+    return;
+  }
+
+  // TODO: Synchronisation der Zotero-Bibliothek ausführen.
+
+}

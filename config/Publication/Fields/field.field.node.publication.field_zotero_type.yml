@@ -1,0 +1,20 @@
+langcode: de
+status: true
+dependencies:
+  config:
+    - field.storage.node.field_zotero_type
+    - node.type.publication
+  module:
+    - options
+id: node.publication.field_zotero_type
+field_name: field_zotero_type
+entity_type: node
+bundle: publication
+label: 'Publikationstyp'
+description: 'Art der Publikation entsprechend dem Zotero Item Type.'
+required: true
+translatable: false
+default_value: { }
+default_value_callback: ''
+settings: { }
+field_type: list_string

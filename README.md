@@ -1,28 +1,16 @@
 # Zotero Integration
 
-Drupal-Modul, das eine Zotero-Bibliothek (persönlich oder Gruppe) über die offizielle Zotero Web API v3 einbindet. Es kann
+Drupal-Modul, das eine Zotero-Bibliothek (persönlich oder Gruppe) über die offizielle Zotero Web API v3 einbindet.
 
-- die Literaturliste als **Block** anzeigen und
-- die Bibliothek als **BibTeX** abrufen, zum Beispiel für den Import durch ein anderes Modul. Aktuell deaktiviert.
-- In Development: die Bibliothek als eigenen Inhaltsytp Importieren. 
-
-## Status
-
-| Funktion | Stand |
-| Block mit Literaturliste, Collection pro Block wählbar | fertig |
-| Verbindungstest im Backend | fertig |
-| Caching mit Versionsprüfung (nur bei Änderungen neu laden) | fertig |
-| BibTeX abrufen: sortiert, eindeutige Zitierschlüssel, auch für große Bibliotheken | fertig |
-| BibTeX testweise herunterladen (ohne etwas zu speichern) | fertig |
-
-
-**Wichtig:** Der Betriebsmodus „Nur BibTeX-Datei erzeugen“ ist aktuell nicht verfügbar Es steht nur der Testdownload einer Bibtexdatei zur Verfügung (siehe [BibTeX-Export](#bibtex-export)).
+- **Block-Modus:** Anzeige einer formatierten Literaturliste im Block. Simpel aber bei größeren Bibliotheke langsam. TODO: Sortieroptionen dem Endnutzer im Block zur Verfügung stellen. 
+- **Entity-Modus (in Entwicklung):** Import als Drupal-Inhaltstyp und eigener Taxonomie.
+- **BibTeX:** Aktuelle Deaktiviert. Erlaubt nutzer die Importierten Datein als Bibtex runterzuladen. 
 
 ## Voraussetzungen
 
-- Drupal 11. Die `info.yml` erlaubt `^10 || ^11`, entwickelt und getestet wurde aber nur mit Drupal 11, Drupal 10 ist ungetestet. TODO: Drupal 12 Support.
+- Drupal 11. TODO: Drupal 12 Support.
 - Die PHP-Version, die Drupal 11 verlangt (8.3 oder neuer)
-- Core-Modul **Block** & **Node**
+- Core-Module **Block**, **Node**, **Field**, **Taxonomy**, **Options**, **Link**, **Datetime** und **Text**
 - Eine Zotero-Bibliothek, für private Bibliotheken zusätzlich ein API-Key
 - Ausgehende HTTPS-Verbindungen vom Server zu `api.zotero.org`
 - Aktuell nicht benötigt: Nur für den BibTeX-Modus mit `private://`: ein privater Dateipfad in der `settings.php` (siehe [Fehlersuche](#fehlersuche)) 
@@ -40,7 +28,12 @@ Drupal-Modul, das eine Zotero-Bibliothek (persönlich oder Gruppe) über die off
    drush cr
    ```
 
-Die Standardwerte in `config/install/` werden nur beim **Installieren** des Moduls eingelesen. Läuft das Modul schon und kommen neue Einstellungen hinzu, einmal das Einstellungsformular speichern. Bis dahin verwendet der Code eigene Fallbacks.
+Die Standardwerte in `config/install/` werden bei der Erstinstallation eingelesen. Für weitere Konfigurationsentitäten ist der Service `zotero_integration.config_installer` mit `installMissingConfig()` vorgesehen. Er legt fehlende Entitäten an, ohne vorhandene Konfiguration zu überschreiben.
+
+### Bestehende Installation aktualisieren
+
+Moduldateien ersetzen und `drush cr` ausführen. Das allein installiert keine neuen Felder oder Vokabulare. Diese müssen gezielt über einen geprüften Konfigurationsimport oder einen Update-Hook eingespielt werden. Vorher Datenbank und Konfiguration sichern. Das Modul nicht zur Aktualisierung deinstallieren, da dabei Einstellungen und Daten verloren gehen können.
+
 
 ## Konfiguration
 
@@ -50,7 +43,7 @@ Die Standardwerte in `config/install/` werden nur beim **Installieren** des Modu
 
 - **Betriebsmodus**
   - *Literaturliste als Block anzeigen*: der Block ist aktiv (Standard).
-  - *Entity*: Importiert die Zotero Bibliothek als eigenen Inhaltstyp "Publikationen" 
+  - *Entity*: Importiert die Zotero Bibliothek als eigenen Inhaltstyp "Publikationen" Der Import ist noch nicht implementiert. Der Block wird in diesem Modus ausgeblendet. 
   - Deaktiviert:
     - *Nur BibTeX-Datei erzeugen*: der Block wird nicht mehr angezeigt, auch wenn er platziert ist.
     - **BibTeX-Datei** (nur sichtbar im Modus „BibTeX“)
@@ -60,7 +53,7 @@ Die Standardwerte in `config/install/` werden nur beim **Installieren** des Modu
 - **Library ID**: die numerische ID.
   - User: die `userID` unter [zotero.org/settings/keys](https://www.zotero.org/settings/keys).
   - Gruppe: die Zahl in der Gruppen-URL (`zotero.org/groups/<ID>/...`).
-- **Collection Key** (optional): beschränkt Abfragen auf eine Collection. Der Wert gilt für den Verbindungstest, den BibTeX-Export und für Blöcke, in denen keine eigene Collection gewählt ist.
+- **Collection Key** (optional): beschränkt Abfragen auf eine Collection. Der Wert gilt für den Verbindungstest, den BibTeX-Export und für Blöcke, in denen keine eigene Collection gewählt ist. Im Entity Modus ist die Auswahl nach dem ersten Speichern der Konfiguration als Dropdown aus allen in der Bibliothek verfügbaren Collectionen möglich. 
 - **API Key** (optional): nur für private Bibliotheken und Gruppen nötig, erstellbar unter [zotero.org/settings/keys](https://www.zotero.org/settings/keys). Der Key braucht Lesezugriff auf genau diese Bibliothek bzw. Gruppe. Öffentliche Bibliotheken funktionieren ohne Key.
 - **CSL-Zitierstil** und **Locale**: bestimmen, wie Zotero die Einträge im Block formatiert (Standard: `din-1505-2` und `de-DE`). Stil-IDs stehen im [Zotero Style Repository](https://www.zotero.org/styles).
 - **Maximale Anzahl Einträge**: 1 bis 100 (Standard: 25), gilt für den Block. Angezeigt werden die zuletzt geänderten Einträge zuerst. Mehr als 100 Einträge im Block sind noch nicht möglich (siehe [Roadmap](#roadmap)).
@@ -73,7 +66,52 @@ Die Standardwerte in `config/install/` werden nur beim **Installieren** des Modu
   - eine Statusmeldung mit der Zahl der Einträge (nur oberste Ebene, ohne Anhänge und Notizen) bzw. bei einem Fehler der HTTP-Status mit einer Erklärung,
   - die Namen der Collections, wenn kein Collection Key gesetzt ist,
   - ein Bereich „Ergebnis des Verbindungstests“ mit den **ungefilterten Rohdaten** von bis zu 100 Einträgen (`data`), zum Debuggen.
+- **Importieren**: Button vorhanden, Import-Handler noch nicht implementiert.
+- **Synchronisation starten / stoppen**: schaltet `sync_enabled` um (Standard `false`), speichert den Zustand und baut das Formular neu auf. Der Cron-Hook prüft die Einstellung bereits, führt aber noch keine Synchronisation aus. Ein konfigurierbares Intervall ist geplant.
 - **BibTeX testweise herunterladen**: siehe [BibTeX-Export](#bibtex-export).
+
+## Inhaltstyp Publikationen
+
+Der Inhaltstyp heißt „Publikation“ (`publication`) wird automatisch auf der Seite installiert. Er dient als Grundlage für den späteren Import der Bibliothek und die Ausgabe über Views.
+
+### Felder 
+
+Der Inhaltstyp erhält die folgenden Felder:
+
+Feldtitel 'Maschinenname' 
+
+#### Publikationstitel 'title'
+Überschreibt den Inhaltstitel als Publikationtitel. Der Titel der Publikation 
+
+#### Autoren 'field_authors'
+Die Autoren der Publikation. Referenz auf existierende Nutzer der Website zur späteren Zuordnung. Referenz wird nur erstellt, wenn die Autoren bereits als Nutzer existieren. 
+
+#### Veröffentlichungs Jahr 'field_year'
+Jahr der Veröffentlichung als Ganzzahl
+
+#### Publikationstyp 'field_zotero_type'
+Der in Zotero hinterlegte Publikationstyp. 
+
+#### DOI 'field.doi'
+DOI zur Identifikation der Publikationen auf der Website 
+
+#### Zotero Item Key 'field.zotero_key'
+Zuordnung zum Zotero Eintrag
+
+#### Zitation 'field.citation'
+Eine gerenderte Zitation des Werkes zur Ausgabe in einer Ansicht. 
+
+#### Zotero-Tags 'field_zotero_tags'
+Eigene Taxonomie 
+Das eigene Vokabular `zotero_tags` soll sämtliche manuellen und automatischen Zotero-Tags aufnehmen. Der Import sucht vorhandene Begriffe, erstellt fehlende und verknüpft sie mit der Publikation. Mehrere Publikationen können denselben Begriff referenzieren. Bei einer Synchronisation sollen die Referenzen aktualisiert werden, ohne gemeinsam verwendete Begriffe automatisch zu löschen. Die Importlogik ist noch offen.
+
+### Import und Synchronisation (geplant)
+
+- Zotero-Einträge aus der gewählten Bibliothek bzw. Collection vollständig abrufen und auf Drupal-Felder abbilden.
+- Bestehende Publikationen anhand der Bibliothekszuordnung und des Zotero Item Keys erkennen; DOI zusätzlich zur Duplikatprüfung nutzen. Pflichtfelder allein garantieren keine Eindeutigkeit. Der Umgang mit Einträgen ohne DOI ist noch festzulegen.
+- Neue Publikationen anlegen und vorhandene aktualisieren, ohne Duplikate zu erzeugen.
+- Originalzitation aktualisieren, individuelle Zitation erhalten und bei der Ausgabe bevorzugen.
+- Synchronisation über Drupal Cron mit konfigurierbarem Intervall, Fehlerbehandlung und Logging umsetzen.
 
 ## Block platzieren
 
@@ -84,7 +122,6 @@ Die Standardwerte in `config/install/` werden nur beim **Installieren** des Modu
 
 Pro Eintrag zeigt der Block den formatierten Literaturverzeichnis-Eintrag (`bib`). Fehlt er, wird die Kurz-Zitation (`citation`) und zuletzt der Titel verwendet. Hat der Eintrag eine URL, folgt dahinter ein Link (↗). Es werden nur Einträge der obersten Ebene angezeigt, also keine Anhänge oder Notizen.
 
-Im Modus „BibTeX“ ist der Block nicht sichtbar.
 
 ## BibTeX-Export (deaktiviert)
 Aktuell nur als [Download](#testdownload).
@@ -246,12 +283,3 @@ Aktuell gesklipped: | `ZoteroApiClientBibtexTest.php` | BibTeX-Abruf, Sortierung
 Noch nicht abgedeckt sind Kernel- und Browser-Tests, etwa das tatsächliche Speichern in der Datenbank oder das Rendern des Blocks.
 
 
-## Roadmap
-
-Geplant, in dieser Reihenfolge:
-
-1. **Enity:** Import der Bibliothek als Inhaltstyp mit prüfen von Dublikaten. 
-2. **Synchronisation:** Nach erstmaligen Importieren soll die Möglichkeit eingerichtet werden, die einträge regelmäßig mit der Zotero Datenbank zu Synchronisieren. Hierbei kann das Zeitintervall festgelegt werden.  
-3. **Block:** mehr als 100 Einträge (Paging), Sortierung der Ausgabe, Sortierfilter für Besucher. Optionen pro Blöck nach Tags zu filtern 
-3. **Kernel-Tests** für Formular speichern, Block-Rendering und Dateischreiben.
-4. **Aufräumen:** statische Aufrufe wie `\Drupal::time()` und `\Drupal::config()` durch Dependency Injection ersetzen, das macht den Code leichter testbar.

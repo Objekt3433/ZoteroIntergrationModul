@@ -1,0 +1,94 @@
+langcode: de
+status: true
+dependencies:
+  module:
+    - node
+    - options
+id: node.field_zotero_type
+field_name: field_zotero_type
+entity_type: node
+type: list_string
+settings:
+  allowed_values:
+    - value: artwork
+      label: 'Kunstwerk'
+    - value: audioRecording
+      label: 'Audioaufnahme'
+    - value: bill
+      label: 'Gesetzentwurf'
+    - value: blogPost
+      label: 'Blogbeitrag'
+    - value: book
+      label: 'Buch'
+    - value: bookSection
+      label: 'Buchkapitel'
+    - value: case
+      label: 'Gerichtsentscheidung'
+    - value: conferencePaper
+      label: 'Konferenzbeitrag'
+    - value: dataset
+      label: 'Datensatz'
+    - value: dictionaryEntry
+      label: 'Wörterbucheintrag'
+    - value: document
+      label: 'Dokument'
+    - value: email
+      label: 'E-Mail'
+    - value: encyclopediaArticle
+      label: 'Enzyklopädieartikel'
+    - value: film
+      label: 'Film'
+    - value: forumPost
+      label: 'Forumsbeitrag'
+    - value: hearing
+      label: 'Anhörung'
+    - value: instantMessage
+      label: 'Sofortnachricht'
+    - value: interview
+      label: 'Interview'
+    - value: journalArticle
+      label: 'Zeitschriftenartikel'
+    - value: letter
+      label: 'Brief'
+    - value: magazineArticle
+      label: 'Magazinartikel'
+    - value: manuscript
+      label: 'Manuskript'
+    - value: map
+      label: 'Karte'
+    - value: newspaperArticle
+      label: 'Zeitungsartikel'
+    - value: patent
+      label: 'Patent'
+    - value: podcast
+      label: 'Podcast'
+    - value: preprint
+      label: 'Preprint'
+    - value: presentation
+      label: 'Präsentation'
+    - value: radioBroadcast
+      label: 'Radiosendung'
+    - value: report
+      label: 'Bericht'
+    - value: computerProgram
+      label: 'Software'
+    - value: standard
+      label: 'Norm'
+    - value: statute
+      label: 'Gesetz'
+    - value: tvBroadcast
+      label: 'Fernsehsendung'
+    - value: thesis
+      label: 'Hochschulschrift'
+    - value: videoRecording
+      label: 'Videoaufnahme'
+    - value: webpage
+      label: 'Webseite'
+  allowed_values_function: ''
+module: options
+locked: false
+cardinality: 1
+translatable: false
+indexes: { }
+persist_with_no_fields: false
+custom_storage: false

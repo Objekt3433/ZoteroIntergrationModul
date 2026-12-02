@@ -28,10 +28,13 @@ zotero_integration.settings:
       label: 'Locale für Zitationen'
     output_mode:
       type: string
-      label: 'Betriebsmodus (block/bibtex)'
+      label: 'Betriebsmodus (block/entity/bibtex)'
     bibtex_directory:
       type: string
       label: 'Zielverzeichnis der BibTeX-Datei'
     bibtex_filename:
       type: string
       label: 'Dateiname der BibTeX-Datei'
+    sync_enabled:
+      type: boolean
+      label: 'Automatische Synchronisation aktiviert' 

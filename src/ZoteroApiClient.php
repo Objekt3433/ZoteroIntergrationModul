@@ -157,6 +157,8 @@ class ZoteroApiClient {
    * @return array
    *   ['success' => bool, 'message' => string, 'count' => int|NULL]
    */
+
+  // TODO: Testabfrage flasht result in Blöcken 
   public function testConnection() {
     $library_type = $this->config->get('library_type') ?: 'user';
     $library_id = $this->config->get('library_id');
