@@ -80,7 +80,7 @@ class ConfigFilesTest extends UnitTestCase {
   }
   public function testZoteroTagsAllowUnlimitedValues(): void {
     $config = $this->load(
-      'config/Publication/Fields/field.storage.node.field_zotero_tags.yml'
+      'config/publication/Fields/field.storage.node.field_zotero_tags.yml'
     );
 
     $this->assertSame('entity_reference', $config['type']);
@@ -94,7 +94,7 @@ class ConfigFilesTest extends UnitTestCase {
   }
   public function testZoteroTagsReferenceCorrectVocabulary(): void {
   $config = $this->load(
-    'config/Publication/Fields/field.field.node.publication.field_zotero_tags.yml'
+    'config/publication/Fields/field.field.node.publication.field_zotero_tags.yml'
   );
 
   $this->assertSame('publication', $config['bundle']);
@@ -113,5 +113,5 @@ class ConfigFilesTest extends UnitTestCase {
     ['zotero_tags' => 'zotero_tags'],
     $config['settings']['handler_settings']['target_bundles']
   );
-}
+  }
 }
