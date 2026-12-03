@@ -3,11 +3,11 @@ status: true
 dependencies:
   config:
     - field.storage.node.field_citation
-    - node.type.zotero_publication
+    - node.type.publication
 id: node.publication.field_citation
 field_name: field_citation
 entity_type: node
-bundle: zotero_publication
+bundle: publication
 label: ' Zitation'
 description: 'Enthält eine gerenderte Zitation der Publikation.'
 required: false

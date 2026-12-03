@@ -66,13 +66,15 @@ class ZoteroApiClient {
     $collection_key = $overrides['collection_key'] ?? $this->config->get('collection_key');
     $limit = $overrides['item_limit'] ?? $this->config->get('item_limit') ?: 25;
     $api_key = $this->config->get('api_key');
+    $authors = trim($overrides['authors'] ?? '');
+    $tags = trim($overrides['tags'] ?? '');
 
     if (empty($library_id)) {
       $this->logger->warning('Zotero Integration: keine Library ID konfiguriert.');
       return [];
     }
     // "v2" im Schlüssel, weil sich das Format der Cache-Einträge geändert hat.
-    $cache_id = 'zotero_integration:items:v2:' . md5(implode('|', [$library_type, $library_id, $collection_key, $limit, $api_key]));
+    $cache_id = 'zotero_integration:items:v2:' . md5(implode('|', [$library_type, $library_id, $collection_key, $limit, $api_key, $authors,$tags,]));
     $max_age = (int) ($this->config->get('cache_max_age') ?: 3600);
     $now = \Drupal::time()->getRequestTime();
 
@@ -103,6 +105,20 @@ class ZoteroApiClient {
       'sort' => 'dateModified',
       'direction' => 'desc',
     ];
+    //TODO: Authors & tags als NULL übergeben. 
+    if ($authors !== '') {
+      $query['q'] = $authors;
+      $query['qmode'] = 'titleCreatorYear';
+    }
+    if ($tags !== '') {
+      $tag_list = array_filter(
+        array_map('trim', explode(',', $tags)),
+        static fn($tag) => $tag !== ''
+      );
+      if (!empty($tag_list)) {
+        $query['tag'] = implode(' OR ', $tag_list);
+      }
+    }
 
     $headers = [];
     if (!empty($api_key)) {
