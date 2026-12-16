@@ -5,10 +5,13 @@ namespace Drupal\zotero_integration;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use Psr\Log\LoggerInterface;
+
+
 
 /**
  * Client für die Zotero Web API (v3).
@@ -22,6 +25,8 @@ class ZoteroApiClient {
   const BIBTEX_MAX_ATTEMPTS = 3;
   const CITE_KEY_PATTERN = '/^@[A-Za-z]+\s*\{\s*([^,\s]*)\s*,/';
   const CITE_KEY_REPLACE_PATTERN = '/^(@[A-Za-z]+\s*\{\s*)[^,\s]*(\s*,)/';
+  const IMPORT_PAGE_SIZE = 100;
+  const IMPORT_MAX_ATTEMPTS = 3;
 
   /**
    * @var \GuzzleHttp\ClientInterface
@@ -43,13 +48,18 @@ class ZoteroApiClient {
    */
   protected $logger;
 
-  public function __construct(ClientInterface $http_client, ConfigFactoryInterface $config_factory, CacheBackendInterface $cache, LoggerInterface $logger) {
+    /**
+   * @var \Drupal\Core\Entity\EntityTypeManagerInterface
+   */
+  protected $entityTypeManager;
+
+  public function __construct(ClientInterface $http_client, ConfigFactoryInterface $config_factory, CacheBackendInterface $cache, LoggerInterface $logger, EntityTypeManagerInterface $entity_type_manager) {
     $this->httpClient = $http_client;
     $this->config = $config_factory->get('zotero_integration.settings');
     $this->cache = $cache;
     $this->logger = $logger;
+    $this->entityTypeManager = $entity_type_manager;
   }
-
   /**
    * Holt die Items der konfigurierten Bibliothek (optional gefiltert nach Collection).
    *
@@ -66,13 +76,15 @@ class ZoteroApiClient {
     $collection_key = $overrides['collection_key'] ?? $this->config->get('collection_key');
     $limit = $overrides['item_limit'] ?? $this->config->get('item_limit') ?: 25;
     $api_key = $this->config->get('api_key');
+    $authors = trim($overrides['authors'] ?? '');
+    $tags = trim($overrides['tags'] ?? '');
 
     if (empty($library_id)) {
       $this->logger->warning('Zotero Integration: keine Library ID konfiguriert.');
       return [];
     }
     // "v2" im Schlüssel, weil sich das Format der Cache-Einträge geändert hat.
-    $cache_id = 'zotero_integration:items:v2:' . md5(implode('|', [$library_type, $library_id, $collection_key, $limit, $api_key]));
+    $cache_id = 'zotero_integration:items:v2:' . md5(implode('|', [$library_type, $library_id, $collection_key, $limit, $api_key, $authors,$tags,]));
     $max_age = (int) ($this->config->get('cache_max_age') ?: 3600);
     $now = \Drupal::time()->getRequestTime();
 
@@ -103,6 +115,20 @@ class ZoteroApiClient {
       'sort' => 'dateModified',
       'direction' => 'desc',
     ];
+    //TODO: Authors & tags als NULL übergeben. 
+    if ($authors !== '') {
+      $query['q'] = $authors;
+      $query['qmode'] = 'titleCreatorYear';
+    }
+    if ($tags !== '') {
+      $tag_list = array_filter(
+        array_map('trim', explode(',', $tags)),
+        static fn($tag) => $tag !== ''
+      );
+      if (!empty($tag_list)) {
+        $query['tag'] = implode(' OR ', $tag_list);
+      }
+    }
 
     $headers = [];
     if (!empty($api_key)) {
@@ -182,7 +208,7 @@ class ZoteroApiClient {
       $response = $this->httpClient->request('GET', self::API_BASE . $path, [
         'query' => [
           'format' => 'json',
-          'limit' => 100,
+          'limit' => 5,
           'include' => 'data',
           ],
         'headers' => $headers,
@@ -201,6 +227,359 @@ class ZoteroApiClient {
     catch (GuzzleException $e) {
       return ['success' => FALSE, 'message' => $this->describeException($e), 'count' => NULL];
     }
+  }
+/**
+   * Importiert die Zotero-Bibliothek als Publikations-Nodes.
+   *
+   * Ablauf: Alle Top-Level-Items werden seitenweise abgerufen (ohne Cache),
+   * über field_zotero_key mit vorhandenen Nodes abgeglichen und dann neu
+   * angelegt oder aktualisiert. Tags werden als Terme im Vokabular
+   * zotero_tags gesucht bzw. angelegt. Nichts wird gelöscht.
+   *
+   * @param array $overrides
+   *   Optional: library_type, library_id, collection_key, style, locale.
+   *
+   * @return array
+   *   ['created' => int, 'updated' => int, 'skipped' => int, 'failed' => int,
+   *   'error' => string]. 'error' ist nur gesetzt, wenn der Abruf scheiterte.
+   */
+  public function importItems(array $overrides = []): array {
+    $result = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0, 'error' => ''];
+
+    $node_type = $this->entityTypeManager->getStorage('node_type')->load('publication');
+    $allowed_types = $this->getAllowedItemTypes();
+    if (!$node_type || !$allowed_types) {
+      $result['error'] = 'Der Inhaltstyp „publication“ oder seine Felder sind nicht installiert.';
+      $this->logger->error('Zotero Import: @message', ['@message' => $result['error']]);
+      return $result;
+    }
+
+    try {
+      $items = $this->fetchAllItems($overrides);
+    }
+    catch (GuzzleException $e) {
+      $result['error'] = $this->describeException($e);
+      $this->logger->error('Zotero Import: Abruf fehlgeschlagen: @details', ['@details' => $result['error']]);
+      return $result;
+    }
+    catch (\RuntimeException $e) {
+      $result['error'] = $e->getMessage();
+      $this->logger->error('Zotero Import: Abruf fehlgeschlagen: @details', ['@details' => $result['error']]);
+      return $result;
+    }
+
+    $node_storage = $this->entityTypeManager->getStorage('node');
+    $tag_cache = [];
+
+    // In Paketen arbeiten: eine Abgleich-Query pro Paket statt pro Item,
+    // und der Entity-Cache bleibt klein.
+    foreach (array_chunk($items, 50) as $chunk) {
+      $existing = $this->loadPublicationsByKey(array_filter(array_column($chunk, 'key')));
+
+      foreach ($chunk as $item) {
+        $key = (string) ($item['key'] ?? '');
+        try {
+          $fields = $this->mapItemToFields($item);
+          if ($fields === NULL) {
+            $result['skipped']++;
+            continue;
+          }
+
+          $fields['field_zotero_tags'] = $this->resolveTagTerms($fields['field_zotero_tags'], $tag_cache);
+
+          // Unbekannte Item-Typen nicht ins Listenfeld schreiben.
+          if (!in_array($fields['field_zotero_type'], $allowed_types, TRUE)) {
+            $this->logger->warning('Zotero Import: Item @key hat den unbekannten Typ @type, das Feld bleibt leer.', [
+              '@key' => $key,
+              '@type' => $fields['field_zotero_type'],
+            ]);
+            $fields['field_zotero_type'] = NULL;
+          }
+
+          if (isset($existing[$key])) {
+            $node = $existing[$key];
+            unset($fields['type']);
+            foreach ($fields as $field_name => $value) {
+              $node->set($field_name, $value);
+            }
+            $node->save();
+            $result['updated']++;
+          }
+          else {
+            $node_storage->create($fields)->save();
+            $result['created']++;
+          }
+        }
+        catch (\Throwable $e) {
+          // Ein defektes Item soll den restlichen Import nicht stoppen.
+          $result['failed']++;
+          $this->logger->error('Zotero Import: Item @key konnte nicht gespeichert werden: @message', [
+            '@key' => $key,
+            '@message' => $e->getMessage(),
+          ]);
+        }
+      }
+
+      $node_storage->resetCache();
+    }
+
+    $this->logger->notice('Zotero Import: @created neu, @updated aktualisiert, @skipped übersprungen, @failed fehlgeschlagen.', [
+      '@created' => $result['created'],
+      '@updated' => $result['updated'],
+      '@skipped' => $result['skipped'],
+      '@failed' => $result['failed'],
+    ]);
+
+    return $result;
+  }
+
+  /**
+   * Bildet ein Zotero-Item auf die Felder des Inhaltstyps "publication" ab.
+   *
+   * Arbeitet rein auf Arrays (keine Datenbank), ist also einfach testbar.
+   * 'field_zotero_tags' enthält hier noch Tag-Namen. Erst importItems()
+   * macht daraus Term-IDs.
+   *
+   * @param array $item
+   *   Ein Item der Zotero-API (mit data, meta, citation).
+   *
+   * @return array|null
+   *   Feldwerte, oder NULL für Items, die nicht importiert werden
+   *   (Notizen, Anhänge, Annotationen, Items ohne Schlüssel).
+   */
+  public function mapItemToFields(array $item): ?array {
+    $data = $item['data'] ?? [];
+    $type = (string) ($data['itemType'] ?? '');
+
+    if (empty($item['key']) || in_array($type, ['attachment', 'note', 'annotation'], TRUE)) {
+      return NULL;
+    }
+
+    // Manche Typen haben keinen "title" (Urteile, Gesetze, E-Mails ...).
+    $title = '';
+    foreach (['title', 'caseName', 'nameOfAct', 'subject', 'shortTitle'] as $name) {
+      if (!empty($data[$name])) {
+        $title = (string) $data[$name];
+        break;
+      }
+    }
+    if ($title === '') {
+      $title = (string) $item['key'];
+    }
+
+    // Autoren bevorzugt, sonst alle Creators (z. B. nur Herausgeber).
+    $creators = array_filter($data['creators'] ?? [], 'is_array');
+    $authors = array_filter($creators, fn (array $c) => ($c['creatorType'] ?? '') === 'author');
+    $names = array_values(array_filter(array_map(
+      [$this, 'formatCreator'],
+      $authors ?: $creators
+    ), fn (string $name) => $name !== ''));
+
+    // "date" ist Freitext. meta.parsedDate ist von Zotero schon normalisiert.
+    $year = NULL;
+    $date_source = (string) ($item['meta']['parsedDate'] ?? $data['date'] ?? '');
+    if (preg_match('/(?<!\d)(\d{4})(?!\d)/', $date_source, $match) && (int) $match[1] > 0) {
+      $year = (int) $match[1];
+    }
+
+    $tags = [];
+    foreach ($data['tags'] ?? [] as $tag) {
+      $tag_name = trim((string) ($tag['tag'] ?? ''));
+      if ($tag_name !== '') {
+        $tags[mb_strtolower($tag_name)] ??= $tag_name;
+      }
+    }
+
+    $citation = trim(Html::decodeEntities(strip_tags((string) ($item['citation'] ?? ''))));
+    $doi = trim((string) ($data['DOI'] ?? ''));
+
+    return [
+      'type' => 'publication',
+      'title' => mb_substr($title, 0, 255),
+      'field_doi' => $doi !== '' ? mb_substr($doi, 0, 255) : NULL,
+      'field_zotero_key' => (string) $item['key'],
+      'field_zotero_type' => $type,
+      'field_year' => $year,
+      'field_authors' => array_map(fn (string $name) => mb_substr($name, 0, 255), $names),
+      'field_citation' => $citation !== '' ? $citation : NULL,
+      'field_zotero_tags' => array_values($tags),
+    ];
+  }
+
+  /**
+   * Formatiert einen Zotero-Creator als "Nachname, Vorname".
+   *
+   * Zotero kennt zwei Formen: firstName/lastName und ein einzelnes Feld name.
+   */
+  protected function formatCreator(array $creator): string {
+    if (!empty($creator['name'])) {
+      return trim((string) $creator['name']);
+    }
+    $last = trim((string) ($creator['lastName'] ?? ''));
+    $first = trim((string) ($creator['firstName'] ?? ''));
+    return trim($last . ($last !== '' && $first !== '' ? ', ' : '') . $first);
+  }
+
+  /**
+   * Holt alle Top-Level-Items der Bibliothek, seitenweise und ohne Cache.
+   *
+   * Ändert sich die Bibliothek zwischen den Seiten (Last-Modified-Version),
+   * beginnt der Abruf von vorn, höchstens IMPORT_MAX_ATTEMPTS Mal.
+   *
+   * @throws \GuzzleHttp\Exception\GuzzleException
+   * @throws \RuntimeException
+   */
+  protected function fetchAllItems(array $overrides = []): array {
+    $library_type = $overrides['library_type'] ?? $this->config->get('library_type') ?: 'user';
+    $library_id = $overrides['library_id'] ?? $this->config->get('library_id');
+    $collection_key = $overrides['collection_key'] ?? $this->config->get('collection_key');
+    $api_key = $this->config->get('api_key');
+
+    if (empty($library_id)) {
+      throw new \RuntimeException('Keine Library ID konfiguriert.');
+    }
+
+    $type_segment = $library_type === 'group' ? 'groups' : 'users';
+    $path = "/{$type_segment}/{$library_id}";
+    $path .= $collection_key ? "/collections/{$collection_key}/items/top" : '/items/top';
+
+    $headers = [];
+    if (!empty($api_key)) {
+      $headers['Zotero-API-Key'] = $api_key;
+    }
+
+    for ($attempt = 1; $attempt <= self::IMPORT_MAX_ATTEMPTS; $attempt++) {
+      $items = [];
+      $start = 0;
+      $version = NULL;
+      $total = 0;
+      $stable = TRUE;
+
+      do {
+        $response = $this->httpClient->request('GET', self::API_BASE . $path, [
+          'query' => [
+            'format' => 'json',
+            'include' => 'data,citation',
+            'style' => $overrides['style'] ?? $this->config->get('style') ?: 'din-1505-2',
+            'locale' => $overrides['locale'] ?? $this->config->get('locale') ?: 'de-DE',
+            'limit' => self::IMPORT_PAGE_SIZE,
+            'start' => $start,
+            // Eine feste Sortierung, die sich beim Bearbeiten nicht ändert,
+            // damit beim Blättern nichts doppelt oder gar nicht kommt.
+            'sort' => 'dateAdded',
+            'direction' => 'asc',
+          ],
+          'headers' => $headers,
+          'timeout' => 30,
+        ]);
+
+        $page_version = (int) $response->getHeaderLine('Last-Modified-Version');
+        if ($version === NULL) {
+          $version = $page_version;
+          $total = (int) $response->getHeaderLine('Total-Results');
+        }
+        elseif ($page_version !== $version) {
+          $stable = FALSE;
+          break;
+        }
+
+        $page = json_decode((string) $response->getBody(), TRUE);
+        if (!is_array($page)) {
+          throw new \RuntimeException('Ungültige Antwort der Zotero API (kein JSON).');
+        }
+
+        $items = array_merge($items, $page);
+        $start += self::IMPORT_PAGE_SIZE;
+
+        // Zotero bittet bei Überlastung um eine Pause.
+        if ($response->hasHeader('Backoff')) {
+          $this->pause(min((int) $response->getHeaderLine('Backoff'), 30));
+        }
+      } while ($page && $start < $total);
+
+      if ($stable) {
+        return $items;
+      }
+    }
+
+    throw new \RuntimeException('Die Bibliothek hat sich während des Abrufs mehrfach geändert. Bitte später erneut versuchen.');
+  }
+
+  /**
+   * Lädt vorhandene Publikationen zu einer Liste von Zotero-Schlüsseln.
+   *
+   * @return \Drupal\node\NodeInterface[]
+   *   Indiziert nach Zotero-Schlüssel.
+   */
+  protected function loadPublicationsByKey(array $keys): array {
+    if (!$keys) {
+      return [];
+    }
+
+    $storage = $this->entityTypeManager->getStorage('node');
+    $nids = $storage->getQuery()
+      ->accessCheck(FALSE)
+      ->condition('type', 'publication')
+      ->condition('field_zotero_key', array_values($keys), 'IN')
+      ->execute();
+
+    $by_key = [];
+    foreach ($storage->loadMultiple($nids) as $node) {
+      $by_key[$node->get('field_zotero_key')->value] = $node;
+    }
+    return $by_key;
+  }
+
+  /**
+   * Sucht bzw. erstellt Terme im Vokabular zotero_tags.
+   *
+   * @param string[] $names
+   *   Tag-Namen.
+   * @param array $cache
+   *   Name (klein geschrieben) => Term-ID. Wird über den ganzen Import
+   *   hinweg weitergereicht, damit jeder Tag nur einmal nachgeschlagen wird.
+   *
+   * @return int[]
+   *   Term-IDs, für field_zotero_tags.
+   */
+  protected function resolveTagTerms(array $names, array &$cache): array {
+    $term_storage = $this->entityTypeManager->getStorage('taxonomy_term');
+    $ids = [];
+
+    foreach ($names as $name) {
+      $name = mb_substr($name, 0, 255);
+      $cache_key = mb_strtolower($name);
+
+      if (!isset($cache[$cache_key])) {
+        $found = $term_storage->getQuery()
+          ->accessCheck(FALSE)
+          ->condition('vid', 'zotero_tags')
+          ->condition('name', $name)
+          ->range(0, 1)
+          ->execute();
+
+        if ($found) {
+          $cache[$cache_key] = (int) reset($found);
+        }
+        else {
+          $term = $term_storage->create(['vid' => 'zotero_tags', 'name' => $name]);
+          $term->save();
+          $cache[$cache_key] = (int) $term->id();
+        }
+      }
+
+      $ids[$cache[$cache_key]] = $cache[$cache_key];
+    }
+
+    return array_values($ids);
+  }
+
+  /**
+   * Liefert die erlaubten Werte von field_zotero_type (Zotero-Item-Typen).
+   */
+  protected function getAllowedItemTypes(): array {
+    $storage = $this->entityTypeManager->getStorage('field_storage_config')->load('node.field_zotero_type');
+    return $storage ? array_keys($storage->getSetting('allowed_values') ?? []) : [];
   }
 
   /**

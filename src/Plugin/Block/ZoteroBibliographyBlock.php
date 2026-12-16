@@ -51,6 +51,8 @@ class ZoteroBibliographyBlock extends BlockBase implements ContainerFactoryPlugi
     return [
       'title_override' => '',
       'collection_key' => '',
+      'authors' => '',
+      'tags' => '',
     ] + parent::defaultConfiguration();
   }
 
@@ -74,6 +76,21 @@ class ZoteroBibliographyBlock extends BlockBase implements ContainerFactoryPlugi
       '#options' => $options,
       '#default_value' => $this->configuration['collection_key'],
     ];
+    $form['authors'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Autoren (optional)'),
+      '#description' => $this->t('Nach welchen Autoren soll gefiltert werden? Mehrere Autoren durch Kommas trennen. Leer lassen, um alle Autoren anzuzeigen. '),
+      '#default_value' => $this->configuration['authors'] ?? '',
+      '#required' => FALSE,
+    ];
+
+    $form['tags'] = [
+      '#type' => 'textfield',
+      '#title' => $this->t('Tags (optional)'),
+      '#description' => $this->t('Nach welchen Tags soll gefiltert werden? Mehrere Tags durch Kommas trennen. Leer lassen, um alle Tags anzuzeigen.'),
+      '#default_value' => $this->configuration['tags'] ?? '',
+      '#required' => FALSE,
+    ];
     return $form;
   }
 
@@ -81,11 +98,16 @@ class ZoteroBibliographyBlock extends BlockBase implements ContainerFactoryPlugi
     parent::blockSubmit($form, $form_state);
     $this->configuration['title_override'] = $form_state->getValue('title_override');
     $this->configuration['collection_key'] = $form_state->getValue('collection_key');
+    $this->configuration['authors'] = trim($form_state->getValue('authors'));
+    $this->configuration['tags'] = trim($form_state->getValue('tags'));
   }
 
   public function build() {
     $items = $this->zoteroClient->getItems([
       'collection_key' => $this->configuration['collection_key'] ?: NULL,
+      //TODO: Prüfen ob Null oder leerer String übergeben wird. Tendenz eher zu Null 
+      'authors' => $this->configuration['authors'] ?? '',
+      'tags' => $this->configuration['tags'] ?? '',
     ]);
 
     $entries = [];

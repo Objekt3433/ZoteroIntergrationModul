@@ -38,3 +38,9 @@ zotero_integration.settings:
     sync_enabled:
       type: boolean
       label: 'Automatische Synchronisation aktiviert' 
+    authors:
+      type: string
+      label: 'Autoren'
+    tags:
+      type: string
+      label: 'Tags'

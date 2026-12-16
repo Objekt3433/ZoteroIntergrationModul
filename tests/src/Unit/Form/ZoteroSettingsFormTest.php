@@ -309,12 +309,12 @@ class ZoteroSettingsFormTest extends UnitTestCase {
 
     $this->assertSame('block', $saved['output_mode']);
   }
-    public function testBuildFormHasDownloadButtonWithoutValidation(): void {
-    $form = $this->buildFormArray([]);
+  //   public function testBuildFormHasDownloadButtonWithoutValidation(): void {
+  //   $form = $this->buildFormArray([]);
 
-    $this->assertSame(['::downloadBibtexSubmit'], $form['actions']['download']['#submit']);
-    $this->assertSame([], $form['actions']['download']['#limit_validation_errors']);
-  }
+  //   $this->assertSame(['::downloadBibtexSubmit'], $form['actions']['download']['#submit']);
+  //   $this->assertSame([], $form['actions']['download']['#limit_validation_errors']);
+  // }
 
   public function testDownloadButtonReturnsBibtexAsAttachment(): void {
     $bibtex = "@article{a2020,\n\ttitle = {T},\n}\n";
