@@ -208,7 +208,7 @@ class ZoteroApiClient {
       $response = $this->httpClient->request('GET', self::API_BASE . $path, [
         'query' => [
           'format' => 'json',
-          'limit' => 100,
+          'limit' => 5,
           'include' => 'data',
           ],
         'headers' => $headers,
@@ -228,12 +228,6 @@ class ZoteroApiClient {
       return ['success' => FALSE, 'message' => $this->describeException($e), 'count' => NULL];
     }
   }
-
-  /**
-   *Importiert die abgefragte Zotero Bibliothek als Inhaltstyp auf die Seite. /
-   * @param  
-   * @return void 
-   */
 /**
    * Importiert die Zotero-Bibliothek als Publikations-Nodes.
    *
