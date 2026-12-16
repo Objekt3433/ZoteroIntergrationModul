@@ -5,10 +5,13 @@ namespace Drupal\zotero_integration;
 use Drupal\Core\Cache\Cache;
 use Drupal\Core\Cache\CacheBackendInterface;
 use Drupal\Core\Config\ConfigFactoryInterface;
+use Drupal\Core\Entity\EntityTypeManagerInterface;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use Psr\Log\LoggerInterface;
+
+
 
 /**
  * Client für die Zotero Web API (v3).
@@ -49,7 +52,6 @@ class ZoteroApiClient {
     $this->cache = $cache;
     $this->logger = $logger;
   }
-
   /**
    * Holt die Items der konfigurierten Bibliothek (optional gefiltert nach Collection).
    *
@@ -219,6 +221,56 @@ class ZoteroApiClient {
     }
   }
 
+  /**
+   *Importiert die abgefragte Zotero Bibliothek als Inhaltstyp auf die Seite. /
+   * @param  
+   * @return void 
+   */
+  public function importItems(): void  {
+    $items = $this->getItems();
+
+    //Statischer Import direkt aus der API Antwort. 
+    foreach ($items as $item) {
+    $ItemData = $item['data'] ?? [];
+      $node = $this->entityTypeManager()->getStorage('node')->create(['type' => 'publication',]);
+
+      //Feldwerte zuweisen 
+      $node->set('title', $ItemData['title'] ?? '');
+      $node->set('field_authors', $ItemData['creators'] ?? '');
+      $node->set('field_year',$ItemData['year'] ?? '');
+      $node->set('field_zotero_tags',$ItemData['tags'] ?? '');
+      //$node->set('field_doi', $data['DOI'] ?? '');
+      $node->set('field_zotero_type', $ItemData['itemType'] ?? '');
+      $node->set('field_zotero_key', $item['key'] ?? '');
+      $node->set('field_citation', $item['citation'] ?? '');
+      $node->save();       
+    }
+
+  }
+  /**
+   * /
+   * Weißt die Daten eines Items aus der API Antwort den Lokalen Felder zu und kann dann Datenbank unabhängig genutzt und weiter verarbeitet werden. 
+   * @param array $item Das Item, welches zugewiesen wird. 
+   *
+   * @return array $fields Ein Array mit den Daten auf dem korrekten Feld
+   */
+  public function mapItemToFields(array $item): array {
+    $data = $item['data'] ?? [];
+
+    $fields = [];
+
+    $fields['type'] = 'publication';
+    $fields['title'] = $data['title'] ?? '';
+    $fields['field_doi'] = $data['DOI'] ?? ''; // TODO: DOI muss angepasst werden. 
+    $fields['field_zotero_key'] = $item['key'] ?? ''; // WICHTIG! wird für Synch benötigt
+    $fields['field_zotero_tags'] = $item ['tags'] ?? '';
+    $fields['field_zotero_year'] = $item ['year'] ?? '';
+    $fields['field_azthors'] = $item['creators'] ?? '';  
+    $fields['field_zotero_type'] = $data['itemType'] ?? '';
+    $fields['field_citation'] = $item['citation'] ?? '';
+
+    return $fields;
+  }
   /**
    * Baut eine für Menschen lesbare Fehlerbeschreibung aus einer Guzzle-Exception.
    */

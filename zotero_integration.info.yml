@@ -13,3 +13,4 @@ dependencies:
   - drupal:datetime
   - drupal:text
   - drupal:taxonomy
+  - drupal:entity
