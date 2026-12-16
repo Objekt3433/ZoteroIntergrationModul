@@ -1,7 +1,7 @@
 services:
   zotero_integration.api_client:
     class: Drupal\zotero_integration\ZoteroApiClient
-    arguments: ['@http_client', '@config.factory', '@cache.default', '@logger.channel.zotero_integration']
+    arguments: ['@http_client', '@config.factory', '@cache.default', '@logger.channel.zotero_integration', '@entity_type.manager']
 
   logger.channel.zotero_integration:
     parent: logger.channel_base

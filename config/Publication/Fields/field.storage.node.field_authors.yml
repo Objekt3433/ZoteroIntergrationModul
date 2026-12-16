@@ -3,13 +3,14 @@ status: true
 dependencies:
   module:
     - node
-    - user
 id: node.field_authors
 field_name: field_authors
 entity_type: node
-type: entity_reference
+type: string
 settings:
-  target_type: user
+  max_length: 255
+  is_ascii: false
+  case_sensitive: false
 module: core
 locked: false
 cardinality: -1

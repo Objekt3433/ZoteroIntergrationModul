@@ -152,7 +152,8 @@ class ZoteroSettingsForm extends ConfigFormBase {
     $form['actions']['import'] = [
       '#type' => 'submit',
       '#value' => $this->t('Importieren'),
-      //'#submit' => ['::submitForm', '::import'],
+      '#submit' => ['::importSubmit'],
+      '#limit_validation_errors' => [],
     ];
     //TODO: Synchronisationsfunktion konfigurieren.
     /**
