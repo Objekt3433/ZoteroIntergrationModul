@@ -66,9 +66,10 @@ class ZoteroConfigInstaller {
 
           $entity_type_manager
             ->getStorage($entity_type)
-            ->create($data)
+            ->createFromStorageRecord($data)
+            ->trustData()
             ->save();
-
+            
           $installed[] = $name;
         }
       }

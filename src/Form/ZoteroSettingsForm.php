@@ -282,6 +282,30 @@ class ZoteroSettingsForm extends ConfigFormBase {
     // Eine gesetzte Antwort ersetzt die normale Weiterleitung nach dem Absenden.
     $form_state->setResponse($response);
   }
+    public function importSubmit(array &$form, FormStateInterface $form_state) {
+    $mode = $this->config('zotero_integration.settings')->get('output_mode');
+    if ($mode !== 'entity') {
+      $this->messenger()->addWarning($this->t('Der Import ist nur im Betriebsmodus „Entity“ verfügbar. Bitte den Modus wählen und speichern.'));
+      return;
+    }
+
+    $result = \Drupal::service('zotero_integration.api_client')->importItems();
+
+    if ($result['error'] !== '') {
+      $this->messenger()->addError($this->t('Import fehlgeschlagen: @message', ['@message' => $result['error']]));
+      return;
+    }
+
+    $this->messenger()->addStatus($this->t('Import abgeschlossen: @created neu angelegt, @updated aktualisiert, @skipped übersprungen.', [
+      '@created' => $result['created'],
+      '@updated' => $result['updated'],
+      '@skipped' => $result['skipped'],
+    ]));
+
+    if ($result['failed'] > 0) {
+      $this->messenger()->addWarning($this->t('@count Einträge konnten nicht gespeichert werden. Details unter Berichte → Letzte Log-Meldungen.', ['@count' => $result['failed']]));
+    }
+  }
   public function validateForm(array &$form, FormStateInterface $form_state) {
     parent::validateForm($form, $form_state);
 
